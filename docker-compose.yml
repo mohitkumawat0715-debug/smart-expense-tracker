@@ -1,0 +1,58 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: smart-expense-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: smart_expense_tracker
+    ports:
+      - '${POSTGRES_PORT:-5434}:5432'
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres -d smart_expense_tracker']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build:
+      context: ./server
+      dockerfile: Dockerfile
+    container_name: smart-expense-backend
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 5000
+      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/smart_expense_tracker?schema=public
+      FRONTEND_URL: http://localhost:${FRONTEND_PORT:-3001}
+      JWT_SECRET: prod-change-me-jwt-secret-smart-expense-2026
+      JWT_EXPIRES_IN: 15m
+      JWT_REFRESH_SECRET: prod-change-me-refresh-secret-smart-expense-2026
+      JWT_REFRESH_EXPIRES_IN: 7d
+    ports:
+      - '5000:5000'
+    volumes:
+      - backend_uploads:/app/uploads
+
+  frontend:
+    build:
+      context: ./client
+      dockerfile: Dockerfile
+      args:
+        VITE_API_BASE_URL: http://localhost:5000/api
+    container_name: smart-expense-frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - '${FRONTEND_PORT:-3001}:80'
+
+volumes:
+  postgres_data:
+  backend_uploads:
